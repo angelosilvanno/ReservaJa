@@ -9,8 +9,6 @@ public class Main {
     private static final Scanner sc = new Scanner(System.in);
 
     public static void main(String[] args) {
-        criarTabelas();
-
         if (!login()) {
             System.out.println("Acesso negado.");
             banco.desconectar();
@@ -30,16 +28,16 @@ public class Main {
 
             switch (op) {
                 case 1:
-                    banco.queryUpdate("INSERT INTO clientes (nome, telefone, email) VALUES ('"
-                            + lerTexto("Nome: ") + "', '" + lerTexto("Telefone: ") + "', '" + lerTexto("Email: ") + "')");
+                    banco.queryUpdate("INSERT INTO clientes (nome, telefone, senha) VALUES ('"
+                            + lerTexto("Nome: ") + "', '" + lerTexto("Telefone: ") + "', '" + lerTexto("Senha: ") + "')");
                     System.out.println("Cliente salvo!");
                     break;
                 case 2:
                     listar("SELECT * FROM clientes", "id", "nome", "telefone");
                     break;
                 case 3:
-                    banco.queryUpdate("INSERT INTO mesas (numero, capacidade, status) VALUES ("
-                            + lerInt("Numero: ") + ", " + lerInt("Capacidade: ") + ", 'Disponivel')");
+                    banco.queryUpdate("INSERT INTO mesas (numero, id_restaurante, capacidade, status) VALUES ("
+                            + lerInt("Numero: ") + ", " + lerInt("ID Restaurante: ") + ", " + lerInt("Capacidade: ") + ", 'Disponivel')");
                     System.out.println("Mesa salva!");
                     break;
                 case 4:
@@ -49,7 +47,7 @@ public class Main {
                     int idCli = lerInt("ID Cliente: ");
                     int numMesa = lerInt("Numero Mesa: ");
                     String data = lerTexto("Data/Hora: ");
-                    banco.queryUpdate("INSERT INTO reservas (id_cliente, numero_mesa, data_hora, status) VALUES ("
+                    banco.queryUpdate("INSERT INTO reservas (id_cliente, numero_mesa, data_hora, status_reserva) VALUES ("
                             + idCli + ", " + numMesa + ", '" + data + "', 'Confirmada')");
                     banco.queryUpdate("UPDATE mesas SET status = 'Reservada' WHERE numero = " + numMesa);
                     System.out.println("Reserva confirmada!");
@@ -58,20 +56,18 @@ public class Main {
                     listar("SELECT * FROM reservas", "id", "numero_mesa", "data_hora");
                     break;
                 case 7:
-                    banco.queryUpdate("INSERT INTO itens_menu (nome, preco) VALUES ('"
-                            + lerTexto("Prato/Bebida: ") + "', " + lerDouble("Preco: ") + ")");
+                    banco.queryUpdate("INSERT INTO itens_menu (id_restaurante, nome, preco) VALUES ("
+                            + lerInt("ID Restaurante: ") + ", '" + lerTexto("Prato/Bebida: ") + "', " + lerDouble("Preco: ") + ")");
                     System.out.println("Item adicionado!");
                     break;
                 case 8:
-                    listar("SELECT * FROM itens_menu", "id", "nome", "preco");
+                    listar("SELECT * FROM itens_menu", "codigo", "nome", "preco");
                     break;
                 case 9:
-                    banco.queryUpdate("INSERT INTO pedidos (id_cliente, numero_mesa, itens, total) VALUES ("
-                            + lerInt("ID Cliente: ") + ", " + lerInt("Mesa: ") + ", '" + lerTexto("Itens: ") + "', " + lerDouble("Total: ") + ")");
-                    System.out.println("Pedido registrado!");
+                    registrarPedido();
                     break;
                 case 10:
-                    listar("SELECT * FROM pedidos", "id", "itens", "total");
+                    listarPedidos();
                     break;
                 case 0:
                     System.out.println("Encerrando...");
@@ -84,22 +80,12 @@ public class Main {
         sc.close();
     }
 
-    private static void criarTabelas() {
-        banco.queryUpdate("CREATE TABLE IF NOT EXISTS usuarios (login TEXT PRIMARY KEY, senha TEXT);");
-        banco.queryUpdate("CREATE TABLE IF NOT EXISTS clientes (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, telefone TEXT, email TEXT);");
-        banco.queryUpdate("CREATE TABLE IF NOT EXISTS mesas (numero INTEGER PRIMARY KEY, capacidade INTEGER, status TEXT);");
-        banco.queryUpdate("CREATE TABLE IF NOT EXISTS reservas (id INTEGER PRIMARY KEY AUTOINCREMENT, id_cliente INTEGER, numero_mesa INTEGER, data_hora TEXT, status TEXT);");
-        banco.queryUpdate("CREATE TABLE IF NOT EXISTS itens_menu (id INTEGER PRIMARY KEY AUTOINCREMENT, nome TEXT, preco REAL);");
-        banco.queryUpdate("CREATE TABLE IF NOT EXISTS pedidos (id INTEGER PRIMARY KEY AUTOINCREMENT, id_cliente INTEGER, numero_mesa INTEGER, itens TEXT, total REAL);");
-        banco.queryUpdate("INSERT OR IGNORE INTO usuarios VALUES ('admin', '123');");
-    }
-
     private static boolean login() {
         for (int i = 0; i < 3; i++) {
             String user = lerTexto("Usuario: ");
             String pass = lerTexto("Senha: ");
             try {
-                ResultSet rs = banco.querySearch("SELECT * FROM usuarios WHERE login = '" + user + "' AND senha = '" + pass + "'");
+                ResultSet rs = banco.querySearch("SELECT * FROM restaurantes WHERE nome = '" + user + "' AND senha = '" + pass + "'");
                 if (rs != null && rs.next()) {
                     System.out.println("Login realizado!");
                     return true;
@@ -110,6 +96,70 @@ public class Main {
             System.out.println("Dados invalidos.");
         }
         return false;
+    }
+
+    private static void registrarPedido() {
+        int numMesa = lerInt("Mesa: ");
+        banco.queryUpdate("INSERT INTO pedidos (numero_mesa, status_pedido, valor_total) VALUES (" + numMesa + ", 'Aberto', 0.0)");
+
+        int idPedido = -1;
+        try {
+            ResultSet rs = banco.querySearch("SELECT last_insert_rowid() AS id;");
+            if (rs != null && rs.next()) {
+                idPedido = rs.getInt("id");
+            }
+        } catch (SQLException e) {
+            System.out.println("Erro ao obter pedido.");
+            return;
+        }
+
+        double valorTotal = 0.0;
+        int continuar = 1;
+        while (continuar == 1) {
+            int codItem = lerInt("Codigo do Item Menu: ");
+            try {
+                ResultSet rs = banco.querySearch("SELECT preco FROM itens_menu WHERE codigo = " + codItem);
+                if (rs != null && rs.next()) {
+                    valorTotal += rs.getDouble("preco");
+                    banco.queryUpdate("INSERT OR IGNORE INTO pedido_itens (id_pedido, codigo_item) VALUES (" + idPedido + ", " + codItem + ")");
+                } else {
+                    System.out.println("Item nao encontrado.");
+                }
+            } catch (SQLException e) {
+                System.out.println("Erro ao buscar item.");
+            }
+            continuar = lerInt("Adicionar outro item? (1-Sim / 0-Nao): ");
+        }
+
+        banco.queryUpdate("UPDATE pedidos SET valor_total = " + valorTotal + " WHERE id = " + idPedido);
+        System.out.println("Pedido registrado! Total: " + valorTotal);
+    }
+
+    private static void listarPedidos() {
+        try {
+            ResultSet rs = banco.querySearch("SELECT * FROM pedidos");
+            boolean achou = false;
+            while (rs != null && rs.next()) {
+                achou = true;
+                int idPedido = rs.getInt("id");
+                System.out.println("id: " + idPedido + " | numero_mesa: " + rs.getInt("numero_mesa")
+                        + " | status_pedido: " + rs.getString("status_pedido")
+                        + " | valor_total: " + rs.getDouble("valor_total"));
+
+                ResultSet rsItens = banco.querySearch("SELECT i.codigo, i.nome, i.preco FROM itens_menu i "
+                        + "INNER JOIN pedido_itens pi ON i.codigo = pi.codigo_item "
+                        + "WHERE pi.id_pedido = " + idPedido);
+                while (rsItens != null && rsItens.next()) {
+                    System.out.println("   -> Item [" + rsItens.getInt("codigo") + "]: "
+                            + rsItens.getString("nome") + " - R$ " + rsItens.getDouble("preco"));
+                }
+            }
+            if (!achou) {
+                System.out.println("Nenhum registro encontrado.");
+            }
+        } catch (SQLException e) {
+            System.out.println("Erro ao listar pedidos.");
+        }
     }
 
     private static void listar(String sql, String col1, String col2, String col3) {
