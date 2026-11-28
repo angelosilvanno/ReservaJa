@@ -18,7 +18,7 @@ O **ReservaJa** foi projetado para modernizar e organizar a rotina operacional d
 - **Cardápio e Pedidos:** Gerenciamento de itens do menu por restaurante, lançamento de múltiplos itens na comanda da mesa e cálculo automático do valor total do pedido.
 
 ### 🧱 Arquitetura do Sistema
-O projeto está estruturado em 6 classes principais de domínio, além da camada de persistência (`database.Banco`):
+
 - `Restaurante`: Gerencia os dados do estabelecimento, acesso via senha, suas mesas e os itens do cardápio.
 - `Cliente`: Armazena os dados de identificação, telefone e senha dos clientes.
 - `Mesa`: Controla a numeração, capacidade, vínculo com o restaurante e status atual no salão.
